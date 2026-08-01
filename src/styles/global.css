@@ -310,6 +310,94 @@ button {
   font-size: clamp(0.95rem, 1.5vw, 1.08rem);
 }
 
+.status-copy {
+  display: grid;
+  justify-items: center;
+}
+
+.status-copy .state-label {
+  color: rgba(143, 150, 156, 0.9);
+}
+
+.closeness-panel {
+  width: min(360px, 100%);
+  margin: 0 0 22px;
+}
+
+.closeness-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  margin-bottom: 9px;
+  color: rgba(143, 150, 156, 0.92);
+  font-size: 0.84rem;
+}
+
+.closeness-row strong {
+  color: rgba(42, 45, 48, 0.74);
+  font-weight: 400;
+}
+
+.closeness-track {
+  height: 4px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(220, 224, 228, 0.58);
+}
+
+.closeness-track span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, rgba(143, 150, 156, 0.45), rgba(98, 120, 133, 0.62));
+  transition: width 900ms var(--ease);
+}
+
+.status-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(76px, 1fr));
+  gap: 10px;
+  width: min(420px, 100%);
+  margin: 0 0 16px;
+}
+
+.status-metrics div {
+  min-height: 62px;
+  padding: 10px 8px;
+  border: 1px solid rgba(60, 70, 80, 0.08);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.24);
+}
+
+.status-metrics dt {
+  color: rgba(143, 150, 156, 0.84);
+  font-size: 0.76rem;
+}
+
+.status-metrics dd {
+  margin: 5px 0 0;
+  color: rgba(42, 45, 48, 0.76);
+  font-size: 0.98rem;
+}
+
+.recent-status {
+  max-width: 420px;
+  margin: 0 0 24px;
+  color: rgba(42, 45, 48, 0.6);
+  font-size: 0.9rem;
+  font-weight: 300;
+  line-height: 1.8;
+}
+
+.status-actions,
+.result-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+}
+
 .quiet-button {
   min-width: 118px;
   min-height: 42px;
@@ -569,6 +657,12 @@ select:focus {
   margin: 12px 0 30px;
 }
 
+.result-actions {
+  grid-area: reset;
+  justify-self: center;
+  margin: 12px 0 30px;
+}
+
 .state--history {
   display: grid;
   align-items: start;
@@ -673,6 +767,34 @@ select:focus {
   box-shadow: 0 22px 68px rgba(74, 83, 92, 0.055);
 }
 
+.memory-visuals {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.memory-lifeform-thumb,
+.memory-emotion-thumb {
+  display: block;
+  object-fit: cover;
+  border: 1px solid rgba(60, 70, 80, 0.08);
+  border-radius: 6px;
+  background: rgba(246, 247, 247, 0.66);
+}
+
+.memory-lifeform-thumb {
+  width: 54px;
+  height: 72px;
+  object-fit: contain;
+  padding: 5px;
+}
+
+.memory-emotion-thumb {
+  width: 72px;
+  height: 72px;
+}
+
 .memory-meta {
   display: flex;
   flex-wrap: wrap;
@@ -695,6 +817,14 @@ select:focus {
   font-weight: 300;
   line-height: 1.8;
   overflow-wrap: anywhere;
+}
+
+.memory-response {
+  margin: 6px 0 0;
+  color: rgba(42, 45, 48, 0.58);
+  font-size: 0.9rem;
+  font-weight: 300;
+  line-height: 1.75;
 }
 
 .memory-delete {
@@ -877,6 +1007,19 @@ select:focus {
     gap: 18px;
   }
 
+  .status-metrics {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .status-metrics div {
+    min-height: 58px;
+    padding: 9px 6px;
+  }
+
+  .status-metrics dd {
+    font-size: 0.92rem;
+  }
+
   textarea {
     min-height: 118px;
     padding: 18px;
@@ -913,6 +1056,10 @@ select:focus {
     margin-right: auto;
   }
 
+  .result-actions {
+    margin-top: 4px;
+  }
+
   .emotion-space {
     width: min(88vw, 460px);
     margin-top: 20px;
@@ -942,6 +1089,20 @@ select:focus {
 
   .memory-content {
     padding: 16px;
+  }
+
+  .memory-visuals {
+    gap: 8px;
+  }
+
+  .memory-lifeform-thumb {
+    width: 48px;
+    height: 64px;
+  }
+
+  .memory-emotion-thumb {
+    width: 64px;
+    height: 64px;
   }
 
   .memory-delete {

@@ -1,10 +1,15 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import IntroState from "./components/IntroState.jsx";
 import InputState from "./components/InputState.jsx";
 import ResonanceState from "./components/ResonanceState.jsx";
 import ResultState from "./components/ResultState.jsx";
 import HistoryState from "./components/HistoryState.jsx";
-import { DEFAULT_EMOTION, emotionData } from "./data/emotionData.js";
+import {
+  buildLifeformProfile,
+  createMemory,
+  detectEmotionKey,
+  normalizeMemory,
+} from "./utils/memoryEngine.js";
 
 const RESONANCE_DURATION = 2600;
 const MEMORY_STORAGE_KEY = "her-emotion-memories";
@@ -14,32 +19,20 @@ function loadMemories() {
     const rawMemories = window.localStorage.getItem(MEMORY_STORAGE_KEY);
     const parsedMemories = rawMemories ? JSON.parse(rawMemories) : [];
 
-    return Array.isArray(parsedMemories) ? parsedMemories : [];
+    return Array.isArray(parsedMemories)
+      ? parsedMemories.map(normalizeMemory)
+      : [];
   } catch {
     return [];
   }
 }
 
-function createMemory({ text, emotionKey, emotion }) {
-  const createdAt = new Date().toISOString();
-
-  return {
-    id: `${createdAt}-${Math.random().toString(16).slice(2)}`,
-    createdAt,
-    emotionKey,
-    emotionLabel: emotion.label,
-    responseTitle: emotion.responseTitle,
-    responseText: emotion.responseText,
-    text,
-  };
-}
-
 export default function App() {
   const [screen, setScreen] = useState("intro");
-  const [selectedEmotion, setSelectedEmotion] = useState(DEFAULT_EMOTION);
-  const [entry, setEntry] = useState("");
   const [memories, setMemories] = useState(loadMemories);
+  const [currentMemory, setCurrentMemory] = useState(null);
   const [returnScreen, setReturnScreen] = useState("intro");
+  const profile = useMemo(() => buildLifeformProfile(memories), [memories]);
 
   useEffect(() => {
     if (screen !== "resonance") {
@@ -61,25 +54,31 @@ export default function App() {
     }
   }, [memories]);
 
-  const emotion = emotionData[selectedEmotion];
-
-  function beginResonance({ text, emotionKey }) {
+  function beginResonance({ text }) {
     const trimmedText = text.trim();
-    const nextEmotion = emotionData[emotionKey];
 
-    setEntry(trimmedText);
-    setSelectedEmotion(emotionKey);
-    setMemories((currentMemories) => [
-      createMemory({ text: trimmedText, emotionKey, emotion: nextEmotion }),
-      ...currentMemories,
-    ]);
+    if (!trimmedText) {
+      return;
+    }
+
+    const emotionKey = detectEmotionKey(trimmedText);
+    const memory = createMemory({
+      text: trimmedText,
+      emotionKey,
+      profile,
+    });
+
+    setCurrentMemory(memory);
+    setMemories((currentMemories) => [memory, ...currentMemories]);
     setScreen("resonance");
   }
 
   function reset() {
-    setEntry("");
-    setSelectedEmotion(DEFAULT_EMOTION);
     setScreen("input");
+  }
+
+  function backHome() {
+    setScreen("intro");
   }
 
   function openHistory() {
@@ -127,22 +126,31 @@ export default function App() {
         {memories.length > 0 && <span>{memories.length}</span>}
       </button>
 
-      {screen === "intro" && <IntroState onBegin={() => setScreen("input")} />}
+      {screen === "intro" && (
+        <IntroState
+          profile={profile}
+          onBegin={() => setScreen("input")}
+          onOpenHistory={openHistory}
+        />
+      )}
 
       {screen === "input" && (
         <InputState
-          selectedEmotion={selectedEmotion}
-          onSelectEmotion={setSelectedEmotion}
+          profile={profile}
           onSubmit={beginResonance}
         />
       )}
 
       {screen === "resonance" && (
-        <ResonanceState text={entry} emotionLabel={emotion.label} />
+        <ResonanceState memory={currentMemory} />
       )}
 
       {screen === "result" && (
-        <ResultState emotion={emotion} userText={entry} onReset={reset} />
+        <ResultState
+          memory={currentMemory}
+          onReset={reset}
+          onBackHome={backHome}
+        />
       )}
 
       {screen === "history" && (

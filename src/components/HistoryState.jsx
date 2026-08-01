@@ -29,6 +29,8 @@ export default function HistoryState({ memories, onBack, onDeleteMemory, onClear
         emotionFilter === "all" || memory.emotionKey === emotionFilter;
       const searchableText = `${memory.text || ""} ${memory.emotionLabel || ""} ${
         memory.responseTitle || ""
+      } ${
+        memory.responseText || ""
       }`.toLowerCase();
 
       return matchesEmotion && (!normalizedQuery || searchableText.includes(normalizedQuery));
@@ -41,7 +43,7 @@ export default function HistoryState({ memories, onBack, onDeleteMemory, onClear
         <div className="history-header">
           <div>
             <p className="state-label">她记得这些时刻</p>
-            <h1 id="history-title">情绪时间轴</h1>
+            <h1 id="history-title">心声时间轴</h1>
           </div>
           <button className="quiet-button" type="button" onClick={onBack}>
             返回
@@ -95,8 +97,30 @@ export default function HistoryState({ memories, onBack, onDeleteMemory, onClear
                   <div className="memory-meta">
                     <time dateTime={memory.createdAt}>{formatMemoryTime(memory.createdAt)}</time>
                     <span>{memory.emotionLabel}</span>
+                    <span>{memory.lifeformStageLabel}</span>
+                  </div>
+                  <div className="memory-visuals" aria-label="当时生成的记忆画面">
+                    {memory.lifeformImage && (
+                      <img
+                        className="memory-lifeform-thumb"
+                        src={memory.lifeformImage}
+                        alt="当时的她"
+                        draggable="false"
+                      />
+                    )}
+                    {memory.emotionImage && (
+                      <img
+                        className="memory-emotion-thumb"
+                        src={memory.emotionImage}
+                        alt={`当时的情绪图：${memory.emotionImageTitle}`}
+                        draggable="false"
+                      />
+                    )}
                   </div>
                   <p className="memory-title">{memory.responseTitle}</p>
+                  {memory.responseText && (
+                    <p className="memory-response">{memory.responseText}</p>
+                  )}
                   <p className="memory-text">
                     {memory.text || "这一次，你只留下了一个情绪。"}
                   </p>
