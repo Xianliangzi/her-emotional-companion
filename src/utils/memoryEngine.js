@@ -200,6 +200,8 @@ export function normalizeMemory(memory) {
       memory.imagePrompt || createImagePrompt({ text: memory.text, emotionKey }),
     referenceImage: memory.referenceImage || emotion.emotionImage,
     generatedImage: memory.generatedImage || null,
+    imageGenerationStatus:
+      memory.imageGenerationStatus || (memory.generatedImage ? "ready" : "legacy"),
     lifeformImage: memory.lifeformImage || getLifeformImage(emotionKey),
     lifeformStageLabel: memory.lifeformStageLabel || "当时的她",
     closeness: Number.isFinite(memory.closeness) ? memory.closeness : 0,
@@ -263,6 +265,7 @@ export function createMemory({ text, emotionKey, profile }) {
     imagePrompt: createImagePrompt({ text, emotionKey }),
     referenceImage: emotion.emotionImage,
     generatedImage: null,
+    imageGenerationStatus: "pending",
     lifeformImage: profile.lifeformImage,
     lifeformStageLabel: profile.lifeformStageLabel,
     stageLabel: profile.stageLabel,

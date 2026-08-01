@@ -2,10 +2,11 @@
 
 这是一个 React + Vite 单页网页原型。它的定位不是 AI 聊天，也不是情绪管理工具，而是一个私人树洞日记本：用户把某一刻的心声交给她，她给一句很轻的回应，并把这一次心声保存成时间轴里的记忆。
 
-当前版本只使用本地规则、本地图片和 `localStorage`，不接入 AI API、登录、数据库或后端。
+当前版本已经切到账号体系：需要先登录，登录后才会显示她和你的记忆。记忆和亲近度都按用户独立保存。
 
 ## 当前功能
 
+- 登录页：邮箱魔法链接登录
 - 首页 / 生命体状态页：展示她当前的形态、亲近度、阶段、连续使用天数和最近状态
 - 投放心声页：用户写下一句话或一段话，系统用本地关键词规则自动识别情绪
 - 记忆生成页：展示“当时的她 + 情绪图 + 短回应 + 保存成功”
@@ -24,6 +25,42 @@
 - `imagePrompt`：根据统一风格提示词、情绪类型和用户心声生成的图片提示词
 - `referenceImage`：当前情绪绑定的固定参考图，可作为未来 API 的风格参考或溶图输入
 - `generatedImage`：未来 API 返回的新图地址；当前为 `null`
+
+## 账号与数据
+
+需要先在 Supabase 建一个项目，然后把 `.env.example` 复制成 `.env`，填入：
+
+- `VITE_SUPABASE_URL`
+- `VITE_SUPABASE_ANON_KEY`
+
+然后在 Supabase 的 SQL 编辑器里执行 `supabase/schema.sql`。这会创建：
+
+- `memories` 表
+- 每用户独立的 RLS 规则
+- `auth.uid()` 隔离
+
+这样每个用户的记忆、亲密度、删除记录、时间轴都会分开。
+
+## API 接入
+
+项目已经加了一个本地开发代理，地址是 `/api/generate-emotion-image`。它不会把密钥写进前端，只会从本地 `.env` 读取。
+
+### 官方火山引擎 / 即梦
+
+复制 `.env.example` 为 `.env`，填入：
+
+- `JIMENG_ACCESS_KEY_ID`
+- `JIMENG_SECRET_ACCESS_KEY`
+- 可选的 `JIMENG_ENDPOINT` / `JIMENG_REGION` / `JIMENG_REQ_KEY`
+
+### 兼容 Bearer Token 的第三方接口
+
+如果你的服务不是 AK/SK，而是“接口地址 + token”，也可以填：
+
+- `JIMENG_API_URL`
+- `JIMENG_API_KEY`
+
+如果没配置，网页会继续使用当前固定情绪图，不会报空白。
 
 ## 启动
 
@@ -47,6 +84,8 @@ PATH=/Users/dukexin/.cache/codex-runtimes/codex-primary-runtime/dependencies/nod
 /Users/dukexin/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/bin/node \
 node_modules/vite/bin/vite.js --host 127.0.0.1
 ```
+
+然后在另一个终端设置 `.env` 并重新启动开发服务器，API 才会生效。
 
 ## 素材位置
 
@@ -73,6 +112,10 @@ public/assets/emotion-space/comforted_space.png
 ```
 
 当前素材中缺少“疲惫”的生命体状态图，所以结果页会显示浅灰占位。补充图片后，把文件放到 `public/assets/lifeform/lifeform_tired.png`，再把 `src/data/emotionData.js` 里 `tired.lifeformImage` 从 `null` 改为 `"/assets/lifeform/lifeform_tired.png"` 即可。
+
+## 部署提醒
+
+这个版本的 API 接入依赖本地 Node 代理。直接放到纯静态托管（例如 GitHub Pages）时，图片生成接口不会工作；要上线真实生成，需要再加一个可运行的后端或 serverless 部署。
 
 ## 结构
 
@@ -101,4 +144,4 @@ src/
 
 打开页面后会进入生命体状态页。点击“投放心声”后进入输入页，用户写下一句话或一段话。提交后系统会自动识别情绪，进入约 2.6 秒的接住状态，随后生成一条记忆，展示当时的生命体形态、情绪空间图和一句短回应。
 
-右上角“记忆”可以打开情绪时间轴。记忆会保存在当前浏览器的 `localStorage` 中，刷新页面后仍会保留；如果换浏览器或清理浏览器数据，历史记录也会随之消失。
+右上角“记忆”可以打开情绪时间轴。记忆会跟着你的账号走，不再依赖单个浏览器。

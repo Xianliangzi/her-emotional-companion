@@ -15,9 +15,9 @@ export default function ResonanceState({ memory }) {
         {memory?.text ? (
           <p className="echo-text">“{memory.text}”</p>
         ) : (
-          <p className="echo-text">心声正在落下。</p>
+          <p className="echo-text">她正在等你把心声放下来。</p>
         )}
-        <p>她正在把这一刻变成记忆。</p>
+        <p>她正在把这一句话轻轻收进记忆里。</p>
       </section>
     </div>
   );

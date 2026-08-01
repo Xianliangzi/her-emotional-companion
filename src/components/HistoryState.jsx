@@ -108,15 +108,24 @@ export default function HistoryState({ memories, onBack, onDeleteMemory, onClear
                         draggable="false"
                       />
                     )}
-                    {memory.emotionImage && (
+                    {(memory.generatedImage || memory.emotionImage) && (
                       <img
                         className="memory-emotion-thumb"
-                        src={memory.emotionImage}
+                        src={memory.generatedImage || memory.emotionImage}
                         alt={`当时的情绪图：${memory.emotionImageTitle}`}
                         draggable="false"
                       />
                     )}
                   </div>
+                  {memory.imageGenerationStatus === "ready" && (
+                    <p className="memory-image-status">这一刻又长出了一张新的图</p>
+                  )}
+                  {memory.imageGenerationStatus === "fallback" && (
+                    <p className="memory-image-status">这一刻先保留她熟悉的样子</p>
+                  )}
+                  {memory.imageGenerationStatus === "pending" && (
+                    <p className="memory-image-status">她正在替这一刻慢慢织图</p>
+                  )}
                   <p className="memory-title">{memory.responseTitle}</p>
                   {memory.responseText && (
                     <p className="memory-response">{memory.responseText}</p>
