@@ -120,11 +120,11 @@ function getStageKey(closeness, totalMemories) {
     return "empty";
   }
 
-  if (closeness < 32) {
+  if (closeness < 35) {
     return "approaching";
   }
 
-  if (closeness < 68) {
+  if (closeness < 88) {
     return "familiar";
   }
 
@@ -180,10 +180,13 @@ export function buildLifeformProfile(memories) {
       .filter(Boolean),
   ).size;
   const streakDays = countStreak(normalizedMemories);
+  const memoryScore = Math.min(totalMemories, 30) * 1.5;
+  const dayScore = uniqueDays * 5;
+  const streakScore = streakDays * 3;
   const closeness =
     totalMemories === 0
       ? 0
-      : Math.min(100, totalMemories * 10 + uniqueDays * 5 + streakDays * 8);
+      : Math.min(100, Math.round(memoryScore + dayScore + streakScore));
   const stageKey = getStageKey(closeness, totalMemories);
   const meta = stageMeta[stageKey];
   const recentEmotionKey = latestMemory?.emotionKey || DEFAULT_EMOTION;
