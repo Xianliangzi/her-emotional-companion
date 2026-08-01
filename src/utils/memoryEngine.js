@@ -3,6 +3,14 @@ import { DEFAULT_EMOTION, emotionData } from "../data/emotionData.js";
 const LIFEFORM_FALLBACK_IMAGE = "/assets/lifeform/lifeform_idle.png";
 const TIRED_FALLBACK_IMAGE = "/assets/lifeform/lifeform_low.png";
 
+const imageStylePrompt = [
+  "Create one emotional memory image in the same visual language as the reference image.",
+  "A quiet white inner space, soft mist, minimal surreal architecture, pale light, delicate translucent textures.",
+  "No people, no text, no readable symbols, no logo.",
+  "The image should feel like a private diary memory photo: quiet, intimate, low contrast, cinematic, gently held.",
+  "Keep the palette pale and restrained, with soft material details and enough negative space.",
+].join(" ");
+
 const emotionKeywords = {
   comforted: [
     "想被安慰",
@@ -18,6 +26,19 @@ const emotionKeywords = {
   anxious: ["焦虑", "紧张", "不安", "担心", "心慌", "慌", "害怕", "烦躁", "失眠"],
   low: ["低落", "难过", "失落", "沮丧", "难受", "空", "想哭", "心酸", "郁闷"],
   calm: ["平静", "安静", "还好", "没事", "轻松", "稳定", "平和", "放松", "ok"],
+};
+
+const emotionImagePrompts = {
+  calm:
+    "Emotion: calm. Scene: a still white tide, a soft horizon, slow air, quiet layered light.",
+  tired:
+    "Emotion: tired. Scene: dim glow, slow sinking fabric, softened structures, gentle weight and rest.",
+  anxious:
+    "Emotion: anxious. Scene: suspended thin threads, a slightly unstable white room, fragile floating structures, one small stable light in the distance.",
+  low:
+    "Emotion: low. Scene: an empty pale room, lowered light, sunken soft shapes, a small trace of warmth left behind.",
+  comforted:
+    "Emotion: needing comfort. Scene: soft opening forms, protected space, warm inner light, quiet shelter.",
 };
 
 const stageMeta = {
@@ -61,6 +82,17 @@ function getLifeformImage(emotionKey) {
     emotion.lifeformImage ||
     (emotionKey === "tired" ? TIRED_FALLBACK_IMAGE : LIFEFORM_FALLBACK_IMAGE)
   );
+}
+
+function createImagePrompt({ text, emotionKey }) {
+  const emotionPrompt =
+    emotionImagePrompts[emotionKey] || emotionImagePrompts[DEFAULT_EMOTION];
+  const memoryText = String(text || "").trim();
+  const textInstruction = memoryText
+    ? `User memory text for emotional interpretation: "${memoryText}". Do not render the text literally; translate it into abstract space, light, texture, and composition.`
+    : "No user memory text was provided; keep the scene abstract and emotionally restrained.";
+
+  return `${imageStylePrompt} ${emotionPrompt} ${textInstruction}`;
 }
 
 function getLocalDateKey(value) {
@@ -164,6 +196,10 @@ export function normalizeMemory(memory) {
     responseText: memory.responseText || emotion.responseText,
     emotionImage: memory.emotionImage || emotion.emotionImage,
     emotionImageTitle: memory.emotionImageTitle || emotion.imageTitle,
+    imagePrompt:
+      memory.imagePrompt || createImagePrompt({ text: memory.text, emotionKey }),
+    referenceImage: memory.referenceImage || emotion.emotionImage,
+    generatedImage: memory.generatedImage || null,
     lifeformImage: memory.lifeformImage || getLifeformImage(emotionKey),
     lifeformStageLabel: memory.lifeformStageLabel || "当时的她",
     closeness: Number.isFinite(memory.closeness) ? memory.closeness : 0,
@@ -224,6 +260,9 @@ export function createMemory({ text, emotionKey, profile }) {
     responseText: emotion.responseText,
     emotionImage: emotion.emotionImage,
     emotionImageTitle: emotion.imageTitle,
+    imagePrompt: createImagePrompt({ text, emotionKey }),
+    referenceImage: emotion.emotionImage,
+    generatedImage: null,
     lifeformImage: profile.lifeformImage,
     lifeformStageLabel: profile.lifeformStageLabel,
     stageLabel: profile.stageLabel,
