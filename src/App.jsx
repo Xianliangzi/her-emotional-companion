@@ -5,7 +5,7 @@ import IntroState from "./components/IntroState.jsx";
 import InputState from "./components/InputState.jsx";
 import ResonanceState from "./components/ResonanceState.jsx";
 import ResultState from "./components/ResultState.jsx";
-import SupabaseSetupState from "./components/SupabaseSetupState.jsx";
+import CloudBaseSetupState from "./components/CloudBaseSetupState.jsx";
 import {
   buildLifeformProfile,
   createMemory,
@@ -13,14 +13,14 @@ import {
   normalizeMemory,
 } from "./utils/memoryEngine.js";
 import { requestEmotionImage } from "./utils/imageGenerationClient.js";
-import { isSupabaseConfigured, supabase } from "./lib/supabaseClient.js";
+import { auth, db, isCloudBaseConfigured } from "./lib/cloudbaseClient.js";
 import {
   clearUserMemories,
   deleteUserMemory,
   fetchUserMemories,
   saveUserMemory,
   updateUserMemory,
-} from "./utils/supabaseMemoryStore.js";
+} from "./utils/cloudbaseMemoryStore.js";
 
 const RESONANCE_DURATION = 2600;
 
@@ -43,8 +43,8 @@ function AuthLoadingState() {
 
 export default function App() {
   const [screen, setScreen] = useState("intro");
-  const [session, setSession] = useState(null);
-  const [authReady, setAuthReady] = useState(!isSupabaseConfigured);
+  const [currentUser, setCurrentUser] = useState(null);
+  const [authReady, setAuthReady] = useState(!isCloudBaseConfigured);
   const [memories, setMemories] = useState([]);
   const [memoryLoading, setMemoryLoading] = useState(false);
   const [currentMemory, setCurrentMemory] = useState(null);
@@ -52,20 +52,23 @@ export default function App() {
   const profile = useMemo(() => buildLifeformProfile(memories), [memories]);
 
   useEffect(() => {
-    if (!supabase) {
+    if (!auth) {
       return undefined;
     }
 
     let active = true;
 
-    supabase.auth
+    // Check existing session (v3 API)
+    auth
       .getSession()
-      .then(({ data }) => {
+      .then(({ data, error }) => {
         if (!active) {
           return;
         }
 
-        setSession(data.session);
+        if (!error && data?.session) {
+          setCurrentUser(data.session.user);
+        }
       })
       .finally(() => {
         if (active) {
@@ -73,11 +76,16 @@ export default function App() {
         }
       });
 
-    const {
-      data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, nextSession) => {
-      setSession(nextSession);
-      if (!nextSession) {
+    // Listen for auth state changes (v3 API)
+    const { data: subData } = auth.onAuthStateChange((event, session) => {
+      if (!active) {
+        return;
+      }
+
+      if (session) {
+        setCurrentUser(session.user);
+      } else {
+        setCurrentUser(null);
         setMemories([]);
         setCurrentMemory(null);
         setScreen("intro");
@@ -86,12 +94,14 @@ export default function App() {
 
     return () => {
       active = false;
-      subscription.unsubscribe();
+      subData?.subscription?.unsubscribe?.();
     };
   }, []);
 
   useEffect(() => {
-    if (!supabase || !session?.user?.id) {
+    const uid = currentUser?.id;
+
+    if (!db || !uid) {
       return undefined;
     }
 
@@ -99,7 +109,7 @@ export default function App() {
 
     setMemoryLoading(true);
 
-    fetchUserMemories(supabase, session.user.id)
+    fetchUserMemories(db, uid)
       .then((loadedMemories) => {
         if (!active) {
           return;
@@ -123,7 +133,7 @@ export default function App() {
     return () => {
       active = false;
     };
-  }, [session?.user?.id]);
+  }, [currentUser?.id]);
 
   useEffect(() => {
     if (screen !== "resonance") {
@@ -140,7 +150,7 @@ export default function App() {
   async function beginResonance({ text }) {
     const trimmedText = text.trim();
 
-    if (!trimmedText || !supabase || !session?.user?.id) {
+    if (!trimmedText || !db || !currentUser?.id) {
       return;
     }
 
@@ -156,7 +166,7 @@ export default function App() {
     setScreen("resonance");
 
     try {
-      await saveUserMemory(supabase, session.user.id, memory);
+      await saveUserMemory(db, currentUser.id, memory);
     } catch {
       // If remote storage fails, keep the local session alive for now.
     }
@@ -179,7 +189,7 @@ export default function App() {
         );
 
         try {
-          await updateUserMemory(supabase, session.user.id, updatedMemory);
+          await updateUserMemory(db, currentUser.id, updatedMemory);
         } catch {
           // The page still keeps the generated image locally.
         }
@@ -208,7 +218,7 @@ export default function App() {
       );
 
       try {
-        await updateUserMemory(supabase, session.user.id, updatedMemory);
+        await updateUserMemory(db, currentUser.id, updatedMemory);
       } catch {
         // Remote persistence can catch up next time.
       }
@@ -237,9 +247,9 @@ export default function App() {
       currentMemories.filter((memory) => memory.id !== memoryId),
     );
 
-    if (supabase && session?.user?.id) {
+    if (db && currentUser?.id) {
       try {
-        await deleteUserMemory(supabase, session.user.id, memoryId);
+        await deleteUserMemory(db, currentUser.id, memoryId);
       } catch {
         // Local state already reflects the user's intent.
       }
@@ -257,9 +267,9 @@ export default function App() {
 
     setMemories([]);
 
-    if (supabase && session?.user?.id) {
+    if (db && currentUser?.id) {
       try {
-        await clearUserMemories(supabase, session.user.id);
+        await clearUserMemories(db, currentUser.id);
       } catch {
         // Local state already reflects the user's intent.
       }
@@ -267,23 +277,24 @@ export default function App() {
   }
 
   async function signOut() {
-    if (!supabase) {
+    if (!auth) {
       return;
     }
 
-    await supabase.auth.signOut();
+    await auth.signOut();
+    // onAuthStateChange will handle state cleanup
   }
 
-  if (!isSupabaseConfigured) {
-    return <SupabaseSetupState />;
+  if (!isCloudBaseConfigured) {
+    return <CloudBaseSetupState />;
   }
 
   if (!authReady) {
     return <AuthLoadingState />;
   }
 
-  if (!session) {
-    return <AuthGate supabase={supabase} />;
+  if (!currentUser) {
+    return <AuthGate />;
   }
 
   if (memoryLoading && memories.length === 0) {
@@ -302,7 +313,7 @@ export default function App() {
 
       <div className="account-row">
         <button className="account-nav" type="button" onClick={signOut}>
-          {session.user.email || "已登录"}
+          {currentUser.email || "已登录"}
         </button>
       </div>
 

@@ -7,77 +7,78 @@
 
 ## 当前完成
 
-- 已把页面改成账号体系，登录后才能使用
-- 已接入 Supabase Auth + 每用户独立记忆存储
-- 已把记忆、亲近度、删除记录都绑定到 `user_id`
-- 已保留情绪图生成的预留字段：
-  - `imagePrompt`
-  - `referenceImage`
-  - `generatedImage`
-- 当前页面仍优先展示固定图，避免后续接真实 API 时推翻页面
-- 已有本地图片生成代理，接口为 `/api/generate-emotion-image`
+- 后端已从 Supabase 迁移到腾讯云开发 CloudBase
+- 前端 SDK 使用 `@cloudbase/js-sdk` v3.7.1
+- 邮箱登录改为 CloudBase 邮箱+密码模式（登录 + 注册验证码两步）
+- 记忆存储使用 CloudBase 文档数据库（`app.database()` → `memories` 集合）
+- 认证状态使用 v3 API：`auth.getSession()` / `auth.onAuthStateChange()`
+- 本地图片生成代理保留（`/api/generate-emotion-image`）
+- 旧 Supabase 文件已清理
 
 ## 关键文件
 
-- [src/App.jsx](/Users/dukexin/Desktop/网页素材/src/App.jsx)
-- [src/lib/supabaseClient.js](/Users/dukexin/Desktop/网页素材/src/lib/supabaseClient.js)
-- [src/utils/supabaseMemoryStore.js](/Users/dukexin/Desktop/网页素材/src/utils/supabaseMemoryStore.js)
-- [src/utils/memoryEngine.js](/Users/dukexin/Desktop/网页素材/src/utils/memoryEngine.js)
-- [supabase/schema.sql](/Users/dukexin/Desktop/网页素材/supabase/schema.sql)
-- [.env.example](/Users/dukexin/Desktop/网页素材/.env.example)
-- [README.md](/Users/dukexin/Desktop/网页素材/README.md)
+- src/App.jsx — 主应用，CloudBase session 管理
+- src/lib/cloudbaseClient.js — CloudBase SDK 初始化
+- src/components/AuthGate.jsx — 邮箱+密码登录/注册 UI
+- src/utils/cloudbaseMemoryStore.js — CloudBase 文档数据库 CRUD
+- src/utils/memoryEngine.js — 情绪识别 + 亲近度计算（未改动）
+- .env.example — 环境变量模板
 
 ## 现在的运行逻辑
 
-- 未配置 Supabase 时，页面会显示引导状态
-- 配置 Supabase 后，用户通过邮箱 magic link 登录
-- 每次输入心声都会生成一条 memory
-- memory 会保存到 Supabase，按用户隔离
+- 未配置 CloudBase 时，页面显示引导状态
+- 配置后，用户通过邮箱+密码登录或注册
+- 注册流程：输入邮箱+密码 → CloudBase 发送验证码 → 输入验证码 → 自动登录
+- 登录后每次输入心声生成一条 memory
+- memory 保存到 CloudBase `memories` 集合，按 `user_id` 隔离
 - 时间轴页支持查询、筛选、删除、清空
 
-## Supabase 需要的配置
+## 需要的配置
 
-复制 `.env.example` 为 `.env`，至少填：
+### 1. 环境变量
 
-- `VITE_SUPABASE_URL`
-- `VITE_SUPABASE_ANON_KEY`
+复制 `.env.example` 为 `.env`，填入：
 
-然后在 Supabase SQL 编辑器执行：
+- `VITE_CLOUDBASE_ENV` — CloudBase 环境 ID（已有：`her-d6g60gj1a0c6ab449`）
+- `VITE_CLOUDBASE_ACCESS_KEY` — Publishable Key（可选，v3 数据库 HTTP API 可能需要）
+  - 前往 云开发平台 > API Key 配置 生成
 
-- `supabase/schema.sql`
+### 2. CloudBase 控制台配置
+
+- **开启邮箱登录**：身份认证 > 登录授权 > 开启邮箱登录
+- **配置发件邮箱**：配置发件人 > 填入 SMTP 信息（QQ/163/腾讯企业邮箱等）
+- **设置应用配置**：应用名称 + 自动跳转链接（设为 `http://127.0.0.1:5173` 用于本地开发）
+- **安全域名**：添加 `127.0.0.1:5173` 到安全域名列表
+- **创建 `memories` 集合**：文档数据库中创建 `memories` 集合
+- **设置安全规则**（可选但推荐）：
+  ```json
+  {
+    "read": "auth.uid == doc.user_id",
+    "write": "auth.uid == doc.user_id"
+  }
+  ```
 
 ## 图片生成
 
-目前图片生成还是“预留接法”：
+目前图片生成仍为"预留接法"：
 
-- 有本地 Node 代理
+- 有本地 Node 代理（即梦/火山引擎）
 - 没有真实 API 时，继续用固定图兜底
-- 如果要上腾讯云，建议把图片生成代理迁到云函数 / HTTP 服务
-
-## 重要建议
-
-如果要长期上线，建议不要把 Supabase 当唯一底座。  
-原因是登录和记忆读写都依赖海外公网可达性，国内网络稳定性不一定够。
-
-更稳的路线：
-
-1. 前端继续保留现在这套 React + Vite
-2. 后端切到腾讯云 / CloudBase / 云函数 / 国内数据库
-3. 图片生成 API 也尽量接国内可达服务
+- 如果要上 CloudBase，建议把图片生成代理迁到云函数
 
 ## 目前状态
 
-- 本地原型可跑
-- 代码已具备账号隔离
-- 还没完成腾讯侧后端迁移
+- 代码迁移完成，构建通过
+- 需要完成 CloudBase 控制台配置后才能实际运行
 - 还没接真实图片生成生产接口
+- 还没做部署和域名
 
 ## 下一步建议
 
 优先级顺序：
 
-1. 确认腾讯云后端方案
-2. 把登录和记忆存储迁过去
-3. 再接真实图片生成 API
-4. 最后再做部署和域名
-
+1. 完成 CloudBase 控制台配置（邮箱登录 + 发件邮箱 + 安全域名）
+2. 本地启动验证邮箱登录流程
+3. 创建 memories 集合并测试记忆存储
+4. 接真实图片生成 API
+5. 部署上线

@@ -200,6 +200,26 @@ button {
   line-height: 1.8;
 }
 
+.auth-tabs {
+  display: flex;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.auth-tab {
+  padding: 6px 20px;
+  border-radius: 999px;
+  font-size: 0.88rem;
+  color: rgba(42, 45, 48, 0.5);
+  background: transparent;
+  transition: all 0.2s var(--ease);
+}
+
+.auth-tab--active {
+  color: #2a2d30;
+  background: rgba(42, 45, 48, 0.06);
+}
+
 .auth-form {
   display: grid;
   gap: 14px;
