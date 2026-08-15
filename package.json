@@ -6,7 +6,10 @@
   "scripts": {
     "dev": "vite --host 127.0.0.1",
     "build": "vite build",
-    "preview": "vite preview --host 127.0.0.1"
+    "preview": "vite preview --host 127.0.0.1",
+    "test:growth": "node scripts/test-growth-engine.mjs",
+    "test:memory": "node scripts/test-memory-intelligence.mjs",
+    "test:journal": "node scripts/test-journal-engine.mjs"
   },
   "dependencies": {
     "@cloudbase/js-sdk": "^3.7.1",

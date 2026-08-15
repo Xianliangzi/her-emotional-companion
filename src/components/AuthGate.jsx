@@ -21,19 +21,24 @@ export default function AuthGate() {
     setStatus("sending");
     setMessage("");
 
-    const { data, error } = await auth.signInWithPassword({
-      email: email.trim(),
-      password,
-    });
+    try {
+      const { error } = await auth.signInWithPassword({
+        email: email.trim(),
+        password,
+      });
 
-    if (error) {
+      if (error) {
+        setStatus("error");
+        setMessage(error.message || "登录失败，请稍后再试。");
+        return;
+      }
+
+      setStatus("sent");
+      setMessage("她认出你了。");
+    } catch {
       setStatus("error");
-      setMessage(error.message || "登录失败，请稍后再试。");
-      return;
+      setMessage("暂时无法连接到她，请检查网络后再试。");
     }
-
-    setStatus("sent");
-    setMessage("她认出你了。");
   }
 
   async function handleSendCode(event) {
@@ -43,20 +48,25 @@ export default function AuthGate() {
     setStatus("sending");
     setMessage("");
 
-    const { data, error } = await auth.signUp({
-      email: email.trim(),
-      password,
-    });
+    try {
+      const { data, error } = await auth.signUp({
+        email: email.trim(),
+        password,
+      });
 
-    if (error) {
+      if (error) {
+        setStatus("error");
+        setMessage(error.message || "发送验证码失败，请稍后再试。");
+        return;
+      }
+
+      setSignUpData(data);
+      setStatus("sent");
+      setMessage("验证码已寄到你的邮箱，输入后就能进入她的空间。");
+    } catch {
       setStatus("error");
-      setMessage(error.message || "发送验证码失败，请稍后再试。");
-      return;
+      setMessage("暂时无法寄出验证码，请检查网络后再试。");
     }
-
-    setSignUpData(data);
-    setStatus("sent");
-    setMessage("验证码已寄到你的邮箱，输入后就能进入她的空间。");
   }
 
   async function handleVerifyOtp(event) {
@@ -66,18 +76,23 @@ export default function AuthGate() {
     setStatus("sending");
     setMessage("");
 
-    const { data, error } = await signUpData.verifyOtp({
-      token: otp.trim(),
-    });
+    try {
+      const { error } = await signUpData.verifyOtp({
+        token: otp.trim(),
+      });
 
-    if (error) {
+      if (error) {
+        setStatus("error");
+        setMessage(error.message || "验证码不正确，再试一次。");
+        return;
+      }
+
+      setStatus("sent");
+      setMessage("她认出你了。");
+    } catch {
       setStatus("error");
-      setMessage(error.message || "验证码不正确，再试一次。");
-      return;
+      setMessage("暂时无法确认验证码，请检查网络后再试。");
     }
-
-    setStatus("sent");
-    setMessage("她认出你了。");
   }
 
   return (

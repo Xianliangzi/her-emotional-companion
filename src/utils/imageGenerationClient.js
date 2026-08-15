@@ -8,7 +8,6 @@ export async function requestEmotionImage(memory) {
       prompt: memory.imagePrompt,
       referenceImage: memory.referenceImage,
       emotionKey: memory.emotionKey,
-      text: memory.text,
     }),
   });
 

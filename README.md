@@ -6,7 +6,7 @@
 
 ## 当前功能
 
-- 登录页：邮箱魔法链接登录
+- 登录页：CloudBase 邮箱密码登录，以及邮箱验证码注册
 - 首页 / 生命体状态页：展示她当前的形态、亲近度、阶段、连续使用天数和最近状态
 - 投放心声页：用户写下一句话或一段话，系统用本地关键词规则自动识别情绪
 - 记忆生成页：展示“当时的她 + 情绪图 + 短回应 + 保存成功”
@@ -28,20 +28,23 @@
 
 ## 账号与数据
 
-需要先在 Supabase 建一个项目，然后把 `.env.example` 复制成 `.env`，填入：
+项目以腾讯云开发 CloudBase 作为账号与数据后端。把 `.env.example` 复制成 `.env`，确认以下配置：
 
-- `VITE_SUPABASE_URL`
-- `VITE_SUPABASE_ANON_KEY`
+- `VITE_CLOUDBASE_ENV`：CloudBase 环境 ID
+- `VITE_CLOUDBASE_ACCESS_KEY`：Publishable Key；使用相关 HTTP API 时按控制台要求填写
 
-然后在 Supabase 的 SQL 编辑器里执行 `supabase/schema.sql`。这会创建：
+还需要在 CloudBase 控制台完成：
 
-- `memories` 表
-- 每用户独立的 RLS 规则
-- `auth.uid()` 隔离
+1. 开启邮箱登录并配置发件邮箱。
+2. 将本地开发地址 `http://127.0.0.1:5173` 加入安全域名和跳转地址。
+3. 创建 `memories` 文档集合。
+4. 给集合配置按 `user_id` 隔离的读写安全规则。
 
-这样每个用户的记忆、亲密度、删除记录、时间轴都会分开。
+登录、记忆时间轴、亲近度和删除操作均以 CloudBase 用户 ID 隔离。
 
 ## API 接入
+
+腾讯云端实施以 [`docs/TENCENT_API_HANDOFF.md`](docs/TENCENT_API_HANDOFF.md) 和机器可读的 [`docs/openapi.yaml`](docs/openapi.yaml) 为准。前端统一调用层位于 `src/utils/companionApiClient.js`。
 
 项目已经加了一个本地开发代理，地址是 `/api/generate-emotion-image`。它不会把密钥写进前端，只会从本地 `.env` 读取。
 
@@ -69,23 +72,7 @@ pnpm install
 pnpm dev
 ```
 
-如果当前终端没有 `node` 或 `pnpm`，可以使用 Codex 桌面内置运行时。首次安装：
-
-```bash
-PATH=/Users/dukexin/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/bin:$PATH \
-/Users/dukexin/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/bin/node \
-/Users/dukexin/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/pnpm/bin/pnpm.cjs install
-```
-
-启动开发服务器：
-
-```bash
-PATH=/Users/dukexin/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/bin:$PATH \
-/Users/dukexin/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/bin/node \
-node_modules/vite/bin/vite.js --host 127.0.0.1
-```
-
-然后在另一个终端设置 `.env` 并重新启动开发服务器，API 才会生效。
+修改 `.env` 后需要重新启动开发服务器。也可以使用 `npm install` 和 `npm run dev`；仓库同时维护 npm 与 pnpm 锁文件。
 
 ## 素材位置
 
@@ -111,17 +98,19 @@ public/assets/emotion-space/low_space.png
 public/assets/emotion-space/comforted_space.png
 ```
 
-当前素材中缺少“疲惫”的生命体状态图，所以结果页会显示浅灰占位。补充图片后，把文件放到 `public/assets/lifeform/lifeform_tired.png`，再把 `src/data/emotionData.js` 里 `tired.lifeformImage` 从 `null` 改为 `"/assets/lifeform/lifeform_tired.png"` 即可。
+“疲惫”的生命体状态图位于 `public/assets/lifeform/lifeform_tired.png`。所有情绪共用 `lifeform_resonating.png` 表现接住过程，随后切换到对应的情绪生命体状态图。
 
 ## 部署提醒
 
-这个版本的 API 接入依赖本地 Node 代理。直接放到纯静态托管（例如 GitHub Pages）时，图片生成接口不会工作；要上线真实生成，需要再加一个可运行的后端或 serverless 部署。
+这个版本的图片生成 API 依赖本地 Node 代理。正式部署到 CloudBase 时，需要把 `/api/generate-emotion-image` 迁移成云函数或其他可运行的服务；纯静态托管只能使用固定情绪图兜底。
 
 ## 结构
 
 ```text
 src/
   components/
+    AuthGate.jsx
+    CloudBaseSetupState.jsx
     EmotionImage.jsx
     EmotionSelector.jsx
     InputState.jsx
@@ -132,7 +121,11 @@ src/
     ResultState.jsx
   data/
     emotionData.js
+  lib/
+    cloudbaseClient.js
   utils/
+    cloudbaseMemoryStore.js
+    imageGenerationClient.js
     memoryEngine.js
   styles/
     global.css

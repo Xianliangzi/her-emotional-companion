@@ -11,6 +11,7 @@ function toDoc(memory, userId) {
     text: memory.text,
     generated_image: memory.generatedImage,
     image_generation_status: memory.imageGenerationStatus,
+    persistence_status: "saved",
     memory,
   };
 }
@@ -26,6 +27,7 @@ function fromDoc(doc) {
     generatedImage: m.generatedImage || doc.generated_image,
     imageGenerationStatus:
       m.imageGenerationStatus || doc.image_generation_status,
+    persistenceStatus: "saved",
   });
 }
 
@@ -40,7 +42,8 @@ export async function fetchUserMemories(database, userId) {
 }
 
 export async function saveUserMemory(database, userId, memory) {
-  await database.collection(COLLECTION).add(toDoc(memory, userId));
+  const savedMemory = { ...memory, persistenceStatus: "saved" };
+  await database.collection(COLLECTION).add(toDoc(savedMemory, userId));
 }
 
 export async function updateUserMemory(database, userId, memory) {
@@ -58,6 +61,14 @@ export async function deleteUserMemory(database, userId, memoryId) {
   await database
     .collection(COLLECTION)
     .where({ id: memoryId, user_id: userId })
+    .remove();
+}
+
+export async function deleteUserMemories(database, userId, memoryIds) {
+  if (!memoryIds.length) return;
+  await database
+    .collection(COLLECTION)
+    .where({ id: database.command.in(memoryIds), user_id: userId })
     .remove();
 }
 

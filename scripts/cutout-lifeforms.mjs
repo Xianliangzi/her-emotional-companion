@@ -4,13 +4,15 @@ import { fileURLToPath } from "node:url";
 
 const require = createRequire(import.meta.url);
 const sharp = require(
-  "/Users/dukexin/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/sharp",
+  process.env.CODEX_NODE_MODULES
+    ? path.join(process.env.CODEX_NODE_MODULES, "sharp")
+    : "sharp",
 );
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(__dirname, "..");
 
-const files = [
+const defaultFiles = [
   "lifeform_idle.png",
   "lifeform_resonating.png",
   "lifeform_calm.png",
@@ -18,6 +20,8 @@ const files = [
   "lifeform_low.png",
   "lifeform_comforted.png",
 ];
+const requestedFiles = process.argv.slice(2);
+const files = requestedFiles.length > 0 ? requestedFiles : defaultFiles;
 
 function isBackgroundLike(r, g, b) {
   const max = Math.max(r, g, b);

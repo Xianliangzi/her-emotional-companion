@@ -11,8 +11,7 @@ export const emotionData = {
   },
   tired: {
     label: "疲惫",
-    lifeformImage: null,
-    missingLifeformPath: "/assets/lifeform/lifeform_tired.png",
+    lifeformImage: "/assets/lifeform/lifeform_tired.png",
     emotionImage: "/assets/emotion-space/tired_space.png",
     responseTitle: "今天的光弱了一点。",
     responseText: "没关系，她会陪你在这里停一会儿。",

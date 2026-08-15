@@ -1,7 +1,17 @@
-import React from "react";
+import React, { useState } from "react";
 import LifeformStage from "./LifeformStage.jsx";
 
-export default function IntroState({ profile, onBegin, onOpenHistory }) {
+export default function IntroState({ profile, presence, dailyEvent, onBegin, onOpenHistory }) {
+  const [observationIndex, setObservationIndex] = useState(-1);
+  const observation =
+    observationIndex >= 0
+      ? presence.observationLines[observationIndex % presence.observationLines.length]
+      : presence.returnLine;
+
+  function observeHer() {
+    setObservationIndex((current) => current + 1);
+  }
+
   return (
     <div className="state state--intro">
       <LifeformStage
@@ -9,45 +19,34 @@ export default function IntroState({ profile, onBegin, onOpenHistory }) {
         alt={`${profile.lifeformStageLabel}的情绪生命体`}
         variant={profile.lifeformVariant}
         showParticles={profile.showParticles}
+        presenceVariant={presence.presenceVariant}
+        growthVisuals={profile.growthVisuals}
       />
 
       <section className="intro-copy status-copy" aria-labelledby="intro-title">
-        <p className="state-label">{profile.lifeformStageLabel}</p>
+        <p className="state-label">{presence.label}</p>
         <p id="intro-title" className="intro-title">
-          把今天的一点心声交给她。
+          {presence.title}
         </p>
-        <p className="intro-subtitle">{profile.stageDescription}</p>
+        <p className="intro-subtitle" aria-live="polite">{observation}</p>
 
-        <div className="closeness-panel" aria-label="亲近度">
-          <div className="closeness-row">
-            <span>亲近度</span>
-            <strong>{profile.closeness}%</strong>
-          </div>
-          <div className="closeness-track" aria-hidden="true">
-            <span style={{ width: `${profile.closeness}%` }} />
-          </div>
-        </div>
+        <p className="relationship-note">
+          {profile.stageLabel} · {profile.stageDescription}
+          {profile.totalMemories > 0 && ` 她记得 ${profile.totalMemories} 个时刻。`}
+        </p>
 
-        <dl className="status-metrics" aria-label="生命体状态">
-          <div>
-            <dt>阶段</dt>
-            <dd>{profile.stageLabel}</dd>
-          </div>
-          <div>
-            <dt>记忆</dt>
-            <dd>{profile.totalMemories}</dd>
-          </div>
-          <div>
-            <dt>连续</dt>
-            <dd>{profile.streakDays} 天</dd>
-          </div>
-        </dl>
-
-        <p className="recent-status">{profile.recentStatus}</p>
+        {dailyEvent && (
+          <p className="autonomous-event" role="status">
+            {dailyEvent.text}
+          </p>
+        )}
 
         <div className="status-actions">
           <button className="quiet-button quiet-button--primary" type="button" onClick={onBegin}>
-            投放心声
+            靠近她
+          </button>
+          <button className="quiet-button" type="button" onClick={observeHer}>
+            安静看看
           </button>
           <button
             className="quiet-button"
@@ -55,7 +54,7 @@ export default function IntroState({ profile, onBegin, onOpenHistory }) {
             onClick={onOpenHistory}
             disabled={profile.totalMemories === 0}
           >
-            查看记忆
+            翻开记忆
           </button>
         </div>
       </section>

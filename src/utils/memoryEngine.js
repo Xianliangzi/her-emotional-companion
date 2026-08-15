@@ -1,4 +1,12 @@
 import { DEFAULT_EMOTION, emotionData } from "../data/emotionData.js";
+import { getReactionForEmotion } from "../data/reactionData.js";
+import { createResponse } from "./responseEngine.js";
+import {
+  buildGrowthProfile,
+  buildGrowthVisuals,
+  createGrowthImpact,
+} from "./growthEngine.js";
+import { buildMemoryIntelligence } from "./memoryIntelligenceEngine.js";
 
 const LIFEFORM_FALLBACK_IMAGE = "/assets/lifeform/lifeform_idle.png";
 const TIRED_FALLBACK_IMAGE = "/assets/lifeform/lifeform_low.png";
@@ -42,10 +50,10 @@ const emotionImagePrompts = {
 };
 
 const stageMeta = {
-  empty: {
-    label: "初见",
+  awakening: {
+    label: "初醒",
     lifeformLabel: "静静待机",
-    description: "她还在等你把第一句心声交给她。",
+    description: "她还没有完整的样子，正在等待第一段心声。",
     variant: "distant",
     image: LIFEFORM_FALLBACK_IMAGE,
   },
@@ -56,16 +64,23 @@ const stageMeta = {
     variant: "near",
     image: "/assets/lifeform/lifeform_calm.png",
   },
-  familiar: {
-    label: "熟悉",
+  recognition: {
+    label: "认得",
     lifeformLabel: "开始认得你",
     description: "她能从最近的心声里认出你的情绪纹理。",
     variant: "near",
   },
-  bonded: {
-    label: "共生",
+  resonance: {
+    label: "共鸣",
     lifeformLabel: "与你共振",
-    description: "她的形态开始顺着你的记忆和情绪呼吸。",
+    description: "不同时间留下的声音，开始在她身上彼此回应。",
+    variant: "resonating",
+    image: "/assets/lifeform/lifeform_resonating.png",
+  },
+  symbiosis: {
+    label: "共生",
+    lifeformLabel: "因你而完整",
+    description: "她已经长成只属于你们共同记忆的形态。",
     variant: "resonating",
     image: "/assets/lifeform/lifeform_resonating.png",
   },
@@ -87,12 +102,9 @@ function getLifeformImage(emotionKey) {
 function createImagePrompt({ text, emotionKey }) {
   const emotionPrompt =
     emotionImagePrompts[emotionKey] || emotionImagePrompts[DEFAULT_EMOTION];
-  const memoryText = String(text || "").trim();
-  const textInstruction = memoryText
-    ? `User memory text for emotional interpretation: "${memoryText}". Do not render the text literally; translate it into abstract space, light, texture, and composition.`
-    : "No user memory text was provided; keep the scene abstract and emotionally restrained.";
-
-  return `${imageStylePrompt} ${emotionPrompt} ${textInstruction}`;
+  // Raw diary text must never be forwarded to an image provider. A deployed
+  // response API may later replace this with a server-generated redacted prompt.
+  return `${imageStylePrompt} ${emotionPrompt} Keep the scene abstract and do not include readable text, names, locations, or identity details.`;
 }
 
 function getLocalDateKey(value) {
@@ -147,22 +159,6 @@ function countStreak(memories) {
   return streak;
 }
 
-function getStageKey(closeness, totalMemories) {
-  if (totalMemories === 0) {
-    return "empty";
-  }
-
-  if (closeness < 35) {
-    return "approaching";
-  }
-
-  if (closeness < 88) {
-    return "familiar";
-  }
-
-  return "bonded";
-}
-
 export function detectEmotionKey(text) {
   const normalizedText = String(text || "").trim().toLowerCase();
   const scores = Object.entries(emotionKeywords).map(
@@ -187,21 +183,47 @@ export function detectEmotionKey(text) {
 export function normalizeMemory(memory) {
   const emotionKey = memory.emotionKey || DEFAULT_EMOTION;
   const emotion = getEmotion(emotionKey);
+  const reaction = getReactionForEmotion(emotionKey);
 
   return {
     ...memory,
     emotionKey,
+    detectedEmotionKey: memory.detectedEmotionKey || emotionKey,
+    secondaryEmotionKey: memory.secondaryEmotionKey || null,
+    emotionConfirmed: memory.emotionConfirmed === true,
+    emotionDefinition: memory.emotionDefinition || "legacy",
     emotionLabel: memory.emotionLabel || emotion.label,
     responseTitle: memory.responseTitle || emotion.responseTitle,
     responseText: memory.responseText || emotion.responseText,
+    responseMode: memory.responseMode || "legacy",
+    responseTheme: memory.responseTheme || "general",
+    responseAnchor: memory.responseAnchor || null,
+    responseVariant: Number.isFinite(memory.responseVariant) ? memory.responseVariant : 0,
+    isImportant: memory.isImportant === true,
     emotionImage: memory.emotionImage || emotion.emotionImage,
     emotionImageTitle: memory.emotionImageTitle || emotion.imageTitle,
+    reactionCode: memory.reactionCode || reaction.code,
+    reactionLabel: memory.reactionLabel || reaction.label,
+    reactionAction: memory.reactionAction || reaction.action,
+    reactionCopy: memory.reactionCopy || reaction.copy,
+    reactionAsset: memory.reactionAsset || reaction.assetPath,
+    growthImpact:
+      memory.growthImpact || createGrowthImpact(emotionKey, memory.secondaryEmotionKey),
     imagePrompt:
       memory.imagePrompt || createImagePrompt({ text: memory.text, emotionKey }),
     referenceImage: memory.referenceImage || emotion.emotionImage,
     generatedImage: memory.generatedImage || null,
     imageGenerationStatus:
       memory.imageGenerationStatus || (memory.generatedImage ? "ready" : "legacy"),
+    persistenceStatus: memory.persistenceStatus || "saved",
+    stateSnapshot: memory.stateSnapshot || {
+      lifeformImage: memory.lifeformImage || getLifeformImage(emotionKey),
+      lifeformStageLabel: memory.lifeformStageLabel || "当时的她",
+      stageLabel: memory.stageLabel || "",
+      closeness: Number.isFinite(memory.closeness) ? memory.closeness : 0,
+      emotionKey,
+      reactionCode: memory.reactionCode || reaction.code,
+    },
     lifeformImage: memory.lifeformImage || getLifeformImage(emotionKey),
     lifeformStageLabel: memory.lifeformStageLabel || "当时的她",
     closeness: Number.isFinite(memory.closeness) ? memory.closeness : 0,
@@ -212,22 +234,18 @@ export function buildLifeformProfile(memories) {
   const normalizedMemories = sortMemories(memories.map(normalizeMemory));
   const latestMemory = normalizedMemories[0];
   const totalMemories = normalizedMemories.length;
-  const uniqueDays = new Set(
-    normalizedMemories
-      .map((memory) => getLocalDateKey(memory.createdAt))
-      .filter(Boolean),
-  ).size;
+  const growthProfile = buildGrowthProfile(normalizedMemories);
+  const memoryIntelligence = buildMemoryIntelligence(normalizedMemories);
+  const uniqueDays = growthProfile.uniqueDays;
   const streakDays = countStreak(normalizedMemories);
-  const memoryScore = Math.min(totalMemories, 30) * 1.5;
-  const dayScore = uniqueDays * 5;
-  const streakScore = streakDays * 3;
-  const closeness =
-    totalMemories === 0
-      ? 0
-      : Math.min(100, Math.round(memoryScore + dayScore + streakScore));
-  const stageKey = getStageKey(closeness, totalMemories);
+  const closeness = growthProfile.relationshipScore;
+  const stageKey = growthProfile.relationshipStage;
   const meta = stageMeta[stageKey];
   const recentEmotionKey = latestMemory?.emotionKey || DEFAULT_EMOTION;
+  const growthVisuals = buildGrowthVisuals(
+    growthProfile.longTermShape,
+    growthProfile.immediateState,
+  );
 
   return {
     totalMemories,
@@ -240,7 +258,15 @@ export function buildLifeformProfile(memories) {
     stageDescription: meta.description,
     lifeformImage: meta.image || getLifeformImage(recentEmotionKey),
     lifeformVariant: meta.variant,
-    showParticles: stageKey === "bonded",
+    showParticles: stageKey === "resonance" || stageKey === "symbiosis",
+    growthProfile,
+    longTermShape: growthProfile.longTermShape,
+    immediateState: growthProfile.immediateState,
+    growthVisuals,
+    memoryIntelligence,
+    memoryMarks: memoryIntelligence.marks,
+    memoryConnections: memoryIntelligence.connections,
+    autonomousEvent: memoryIntelligence.autonomousEvent,
     recentEmotionKey,
     recentEmotionLabel: latestMemory?.emotionLabel || "尚未生成",
     recentStatus: latestMemory?.responseTitle || "她还没有收到你的心声。",
@@ -249,27 +275,68 @@ export function buildLifeformProfile(memories) {
   };
 }
 
-export function createMemory({ text, emotionKey, profile }) {
+export function createMemory({
+  text,
+  emotionKey,
+  detectedEmotionKey,
+  secondaryEmotionKey,
+  emotionConfirmed,
+  emotionDefinition,
+  profile,
+}) {
   const emotion = getEmotion(emotionKey);
+  const reaction = getReactionForEmotion(emotionKey);
+  const response = createResponse({ text, emotionKey, emotionDefinition });
+  const growthImpact = createGrowthImpact(emotionKey, secondaryEmotionKey);
   const createdAt = new Date().toISOString();
 
   return normalizeMemory({
     id: `${createdAt}-${Math.random().toString(16).slice(2)}`,
     createdAt,
     emotionKey,
-    emotionLabel: emotion.label,
-    responseTitle: emotion.responseTitle,
-    responseText: emotion.responseText,
+    detectedEmotionKey: detectedEmotionKey || emotionKey,
+    secondaryEmotionKey: secondaryEmotionKey || null,
+    emotionConfirmed: emotionConfirmed === true,
+    emotionDefinition: emotionDefinition || "confirmed",
+    emotionLabel: emotionDefinition === "unlabeled" ? "未定义" : emotion.label,
+    responseTitle: response.responseTitle,
+    responseText: response.responseText,
+    responseMode: response.responseMode,
+    responseTheme: response.responseTheme,
+    responseAnchor: response.responseAnchor,
+    responseVariant: response.responseVariant,
     emotionImage: emotion.emotionImage,
     emotionImageTitle: emotion.imageTitle,
+    reactionCode: reaction.code,
+    reactionLabel: reaction.label,
+    reactionAction: reaction.action,
+    reactionCopy: reaction.copy,
+    reactionAsset: reaction.assetPath,
+    growthImpact,
     imagePrompt: createImagePrompt({ text, emotionKey }),
     referenceImage: emotion.emotionImage,
     generatedImage: null,
     imageGenerationStatus: "pending",
+    persistenceStatus: "pending",
     lifeformImage: profile.lifeformImage,
     lifeformStageLabel: profile.lifeformStageLabel,
     stageLabel: profile.stageLabel,
     closeness: profile.closeness,
+    stateSnapshot: {
+      lifeformImage: profile.lifeformImage,
+      lifeformStageLabel: profile.lifeformStageLabel,
+      stageLabel: profile.stageLabel,
+      closeness: profile.closeness,
+      emotionKey,
+      reactionCode: reaction.code,
+      reactionAsset: reaction.assetPath,
+      growthBefore: profile.growthProfile || null,
+      growthImpact,
+      detectedEmotionKey: detectedEmotionKey || emotionKey,
+      secondaryEmotionKey: secondaryEmotionKey || null,
+      emotionConfirmed: emotionConfirmed === true,
+      emotionDefinition: emotionDefinition || "confirmed",
+    },
     text,
   });
 }

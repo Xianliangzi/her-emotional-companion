@@ -2,7 +2,7 @@ import React from "react";
 import LifeformStage from "./LifeformStage.jsx";
 import EmotionImage from "./EmotionImage.jsx";
 
-export default function ResultState({ memory, onReset, onBackHome }) {
+export default function ResultState({ memory, onReset, onBackHome, onRetrySave }) {
   if (!memory) {
     return (
       <div className="state state--result">
@@ -26,10 +26,28 @@ export default function ResultState({ memory, onReset, onBackHome }) {
       />
 
       <section className="result-copy" aria-live="polite">
-        <p className="state-label">记忆已保存 · {memory.emotionLabel}</p>
+        <p className="state-label">
+          {memory.persistenceStatus === "saved"
+            ? "记忆已保存"
+            : memory.persistenceStatus === "failed"
+              ? "记忆还没有保存"
+              : "正在保存记忆"}
+          {` · ${memory.emotionLabel}`}
+        </p>
         <h1>{memory.responseTitle}</h1>
         <p>{memory.responseText}</p>
         <p className="recorded-text">她听见了：{memory.text}</p>
+        {memory.persistenceStatus === "failed" && (
+          <div className="save-notice save-notice--error" role="alert">
+            <p>这段心声暂时只留在当前页面，还没有进入你的记忆。</p>
+            <button className="quiet-button" type="button" onClick={onRetrySave}>
+              再试一次保存
+            </button>
+          </div>
+        )}
+        {memory.persistenceStatus === "pending" && (
+          <p className="save-notice" role="status">她正在替你收好这段心声。</p>
+        )}
         <p className="generation-status">
           {memory.imageGenerationStatus === "ready"
             ? "这一刻的情绪图已经长出来了。"
