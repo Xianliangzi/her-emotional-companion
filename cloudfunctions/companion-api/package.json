@@ -1,0 +1,13 @@
+{
+  "name": "companion-api",
+  "version": "1.0.0",
+  "private": true,
+  "description": "her. 情感陪伴产品服务端 API（CloudBase 云函数）",
+  "main": "index.js",
+  "dependencies": {
+    "@cloudbase/node-sdk": "^2.7.0"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
