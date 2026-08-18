@@ -54,7 +54,7 @@ async function handleMemoryImages({ body, store, uid, storage }) {
 
   let imageUrl = null;
   try {
-    const urls = await storage.getTempFileURL([uploadResult.fileID]);
+    const urls = await storage.getTempFileURL({ fileList: [uploadResult.fileID] });
     imageUrl = urls?.fileList?.[0]?.tempFileUrl || null;
   } catch (error) {
     console.warn("[image] temp url failed:", error?.message);

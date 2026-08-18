@@ -13,10 +13,10 @@ const { internalError, rateLimited } = require("./errors");
 const IDEMPOTENCY_WINDOW_MS = 10 * 60 * 1000; // 幂等 10 分钟
 
 const RATE_LIMITS = {
-  // route: [窗口毫秒, 默认次数]
-  "v1/respond": [60 * 60 * 1000, Number(process.env.RATE_LIMIT_RESPEND_PER_HOUR) || 20],
-  "v1/memory-images": [24 * 60 * 60 * 1000, Number(process.env.RATE_LIMIT_IMAGES_PER_DAY) || 10],
-  "v1/reviews": [24 * 60 * 60 * 1000, Number(process.env.RATE_LIMIT_REVIEWS_PER_DAY) || 12],
+  // route: [窗口毫秒, 默认次数] —— 键须与 index.js 归一化后的 path 一致（带前导 /）
+  "/v1/respond": [60 * 60 * 1000, Number(process.env.RATE_LIMIT_RESPEND_PER_HOUR) || 20],
+  "/v1/memory-images": [24 * 60 * 60 * 1000, Number(process.env.RATE_LIMIT_IMAGES_PER_DAY) || 10],
+  "/v1/reviews": [24 * 60 * 60 * 1000, Number(process.env.RATE_LIMIT_REVIEWS_PER_DAY) || 12],
 };
 
 function hashUid(uid) {
