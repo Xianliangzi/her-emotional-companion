@@ -1,3 +1,5 @@
+import { auth } from "../lib/cloudbaseClient.js";
+
 const API_BASE = String(import.meta.env.VITE_HER_API_BASE_URL || "/api").replace(/\/$/, "");
 const DEFAULT_TIMEOUT = 12000;
 
@@ -24,10 +26,19 @@ async function post(path, body, { timeout = DEFAULT_TIMEOUT, signal } = {}) {
   const id = requestId();
 
   try {
+    const headers = { "Content-Type": "application/json", "X-Request-Id": id };
+    if (auth) {
+      try {
+        const { accessToken } = await auth.getAccessToken();
+        if (accessToken) headers["Authorization"] = `Bearer ${accessToken}`;
+      } catch {
+        // 未登录或 token 过期，云函数会返回 401
+      }
+    }
     const response = await fetch(`${API_BASE}${path}`, {
       method: "POST",
       credentials: "include",
-      headers: { "Content-Type": "application/json", "X-Request-Id": id },
+      headers,
       body: JSON.stringify(body),
       signal: controller.signal,
     });
