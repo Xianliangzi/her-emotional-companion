@@ -57,6 +57,29 @@ export default function ResultState({ memory, onReset, onBackHome, onRetrySave }
                 ? "她正在把你的心声织成这一刻的图。"
                 : "这一刻先用她熟悉的样子把你接住。"}
         </p>
+        {memory.imageGenerationError && (
+          <p
+            className="generation-status"
+            style={{ color: "#c88", fontSize: "0.8em", marginTop: "0.25em" }}
+          >
+            [诊断] {memory.imageGenerationError.code} (HTTP {memory.imageGenerationError.status}) — {memory.imageGenerationError.message}
+            {memory.imageGenerationError.details && (
+              <>
+                <br />
+                <span style={{ opacity: 0.8 }}>
+                  receivedMemoryId={String(memory.imageGenerationError.details.receivedMemoryId || "?").slice(0, 60)} |
+                  receivedUid={String(memory.imageGenerationError.details.receivedUid || "?").slice(0, 60)}
+                </span>
+                {memory.imageGenerationError.details.hint && (
+                  <>
+                    <br />
+                    <span style={{ opacity: 0.6 }}>{memory.imageGenerationError.details.hint}</span>
+                  </>
+                )}
+              </>
+            )}
+          </p>
+        )}
       </section>
 
       <section className="emotion-space" aria-labelledby="emotion-space-title">

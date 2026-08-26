@@ -8,7 +8,7 @@
  */
 
 const crypto = require("node:crypto");
-const { internalError, rateLimited } = require("./errors");
+const { internalError, invalidRequest, rateLimited } = require("./errors");
 
 const IDEMPOTENCY_WINDOW_MS = 10 * 60 * 1000; // 幂等 10 分钟
 
@@ -87,19 +87,38 @@ class Store {
     }
   }
 
-  /** 校验 memoryId 归属当前登录用户（memories 集合，user_id 隔离） */
+  /** 校验 memoryId 归属当前登录用户（memories 集合，user_id 隔离）
+   *  跨 SDK 读后写有最终一致性窗口（Web SDK 写入后服务端 SDK 立即查询可能查不到），
+   *  因此查不到时重试一次（500ms 延迟），覆盖典型 1s 内的同步窗口。
+   */
   async memoryBelongsToUser(memoryId, uid) {
-    try {
-      const result = await this.db
-        .collection("memories")
-        .where({ id: memoryId, user_id: uid })
-        .limit(1)
-        .count();
-      return (result?.total ?? 0) > 0;
-    } catch (error) {
-      console.warn("[memory-check] failed:", error?.message);
-      throw internalError();
-    }
+    const attempt = async () => {
+      try {
+        const result = await this.db
+          .collection("memories")
+          .where({ id: memoryId, user_id: uid })
+          .limit(1)
+          .count();
+        return (result?.total ?? 0) > 0;
+      } catch (error) {
+        console.warn("[memory-check] query failed:", error?.message);
+        const err = internalError();
+        err.details = { queryError: error?.message || String(error) };
+        throw err;
+      }
+    };
+
+    const first = await attempt();
+    if (first) return true;
+
+    // 最终一致性回退：500ms 后重试一次
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    const second = await attempt();
+    if (second) return true;
+
+    const err = invalidRequest("memoryId 无效或不属于当前用户。");
+    err.details = { receivedMemoryId: memoryId, receivedUid: uid };
+    throw err;
   }
 }
 

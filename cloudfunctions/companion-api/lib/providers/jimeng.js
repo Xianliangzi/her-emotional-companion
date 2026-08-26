@@ -9,8 +9,10 @@
  *   JIMENG_REGION              默认 cn-north-1
  *   JIMENG_SERVICE             默认 cv
  *   JIMENG_SUBMIT_ACTION       默认 JimengT2IV40SubmitTask
- *   JIMENG_RESULT_ACTION       默认 JimengT2IV40GetResult
- *   JIMENG_REQ_KEY             默认 t2i_v40_jimeng
+ *   JIMENG_SUBMIT_VERSION      默认 2024-06-06（提交接口版本）
+ *   JIMENG_RESULT_ACTION       默认 CVSync2AsyncGetResult（官方文档固定值，勿用 JimengT2IV40GetResult——该 Action 不存在）
+ *   JIMENG_RESULT_VERSION       默认 2022-08-31（查询接口版本，与提交接口版本不同）
+ *   JIMENG_REQ_KEY             默认 jimeng_t2i_v40（官方文档固定值，勿改顺序）
  *   JIMENG_POLL_INTERVAL_MS    默认 1500
  *   JIMENG_POLL_ATTEMPTS       默认 20（配合云函数超时配置）
  */
@@ -29,9 +31,10 @@ function getConfig() {
     region: process.env.JIMENG_REGION || "cn-north-1",
     service: process.env.JIMENG_SERVICE || "cv",
     submitAction: process.env.JIMENG_SUBMIT_ACTION || "JimengT2IV40SubmitTask",
-    resultAction: process.env.JIMENG_RESULT_ACTION || "JimengT2IV40GetResult",
-    version: process.env.JIMENG_VERSION || "2024-06-06",
-    reqKey: process.env.JIMENG_REQ_KEY || "t2i_v40_jimeng",
+    submitVersion: process.env.JIMENG_SUBMIT_VERSION || "2024-06-06",
+    resultAction: process.env.JIMENG_RESULT_ACTION || "CVSync2AsyncGetResult",
+    resultVersion: process.env.JIMENG_RESULT_VERSION || "2022-08-31",
+    reqKey: process.env.JIMENG_REQ_KEY || "jimeng_t2i_v40",
     pollIntervalMs: Number(process.env.JIMENG_POLL_INTERVAL_MS) || 1500,
     pollAttempts: Number(process.env.JIMENG_POLL_ATTEMPTS) || 20,
   };
@@ -45,13 +48,13 @@ function assertConfigured() {
   return config;
 }
 
-async function signedRequest({ action, body, config }) {
+async function signedRequest({ action, version, body, config }) {
   const endpoint = new URL(config.endpoint);
   const payload = JSON.stringify(body);
   const payloadHash = sha256(payload);
   const xDate = new Date().toISOString().replace(/[:-]|\.\d{3}/g, "");
   const shortDate = xDate.slice(0, 8);
-  const query = new URLSearchParams({ Action: action, Version: config.version }).toString();
+  const query = new URLSearchParams({ Action: action, Version: version }).toString();
   const canonicalHeaders = [
     "content-type:application/json",
     `host:${endpoint.host}`,
@@ -87,13 +90,32 @@ async function signedRequest({ action, body, config }) {
 
   const data = await response.json().catch(() => ({}));
   if (!response.ok || data?.ResponseMetadata?.Error) {
-    console.warn("[jimeng] provider error:", data?.ResponseMetadata?.Error?.Code || response.status);
-    throw providerError();
+    console.warn("[jimeng] provider error:", JSON.stringify(data?.ResponseMetadata?.Error) || response.status);
+    const err = providerError();
+    err.details = {
+      httpStatus: response.status,
+      providerError: data?.ResponseMetadata?.Error || null,
+    };
+    throw err;
+  }
+  // CVSync2AsyncGetResult 成功响应为顶层 {code: 10000, data}；
+  // 业务失败（审核/QPS等）时 HTTP 仍可能为 200 且无 ResponseMetadata.Error，需单独校验。
+  const bizCode = data?.code;
+  if (bizCode !== undefined && bizCode !== 10000) {
+    console.warn("[jimeng] provider biz error:", bizCode, data?.message);
+    const err = providerError();
+    err.details = {
+      httpStatus: response.status,
+      providerError: { Code: String(bizCode), Message: data?.message || null },
+    };
+    throw err;
   }
   return data;
 }
 
-const extractTaskId = (d) => d?.task_id || d?.taskId || d?.Result?.task_id || null;
+// 提交接口响应：{ResponseMetadata, Result: {code, data: {task_id}}}；查询接口响应：{code, data: {status, ...}}
+const extractTaskId = (d) =>
+  d?.task_id || d?.taskId || d?.Result?.task_id || d?.Result?.data?.task_id || d?.data?.task_id || null;
 const extractStatus = (d) =>
   String(d?.status || d?.Status || d?.Result?.status || d?.data?.status || "").toLowerCase();
 const extractImage = (d) => {
@@ -125,6 +147,7 @@ async function generateImage({ visualPrompt }) {
 
   const submit = await signedRequest({
     action: config.submitAction,
+    version: config.submitVersion,
     config,
     body: { req_key: config.reqKey, prompt: visualPrompt },
   });
@@ -145,6 +168,7 @@ async function generateImage({ visualPrompt }) {
 
     const result = await signedRequest({
       action: config.resultAction,
+      version: config.resultVersion,
       config,
       body: { req_key: config.reqKey, task_id: taskId },
     });
@@ -153,7 +177,7 @@ async function generateImage({ visualPrompt }) {
     if (image) return { taskId, image };
 
     const status = extractStatus(result);
-    if (["failed", "fail", "error", "cancelled", "canceled"].includes(status)) {
+    if (["failed", "fail", "error", "cancelled", "canceled", "not_found", "expired"].includes(status)) {
       console.warn("[jimeng] task failed, status:", status);
       throw providerError();
     }

@@ -46,7 +46,7 @@ function httpStatusOf(error) {
 }
 
 function toErrorBody(error, requestId) {
-  return {
+  const body = {
     ok: false,
     requestId,
     error: {
@@ -55,6 +55,10 @@ function toErrorBody(error, requestId) {
       retryable: error.retryable === true,
     },
   };
+  if (error.details) {
+    body.error.details = error.details;
+  }
+  return body;
 }
 
 module.exports = {

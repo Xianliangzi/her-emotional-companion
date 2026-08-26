@@ -12,7 +12,7 @@ import {
   detectEmotionKey,
   normalizeMemory,
 } from "./utils/memoryEngine.js";
-import { requestEmotionImage } from "./utils/imageGenerationClient.js";
+import { requestMemoryImage } from "./utils/companionApiClient.js";
 import { buildPresenceState } from "./utils/presenceEngine.js";
 import { auth, db, isCloudBaseConfigured } from "./lib/cloudbaseClient.js";
 import {
@@ -41,6 +41,25 @@ function AuthLoadingState() {
       </section>
     </main>
   );
+}
+
+// SDK 的 IUser 类型里 uid 是可选字段（运行时可能为空，尤其匿名/未完全加载时）。
+// 这里在登录态赋值时兜底：若 uid 缺失而 id 存在，就把 id 补到 uid 上，
+// 保证后续所有 currentUser.uid 用法（含 beginResonance guard）都能拿到值。
+function ensureUserUid(user) {
+  if (user && user.uid == null && user.id != null) {
+    try {
+      Object.defineProperty(user, "uid", {
+        value: String(user.id),
+        enumerable: true,
+        writable: true,
+        configurable: true,
+      });
+    } catch {
+      // defineProperty 失败（例如被冻结）时忽略，guard 诊断日志会暴露问题
+    }
+  }
+  return user;
 }
 
 export default function App() {
@@ -78,7 +97,7 @@ export default function App() {
         }
 
         if (!error && data?.session) {
-          setCurrentUser(data.session.user);
+          setCurrentUser(ensureUserUid(data.session.user));
         }
       })
       .finally(() => {
@@ -94,7 +113,7 @@ export default function App() {
       }
 
       if (session) {
-        setCurrentUser(session.user);
+        setCurrentUser(ensureUserUid(session.user));
       } else {
         setCurrentUser(null);
         setMemories([]);
@@ -110,13 +129,13 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    const uid = currentUser?.id;
+    const uid = currentUser?.uid;
     if (!uid) return;
     setImageGenerationEnabled(window.localStorage.getItem(`her:image-generation:${uid}`) !== "off");
-  }, [currentUser?.id]);
+  }, [currentUser?.uid]);
 
   useEffect(() => {
-    const uid = currentUser?.id;
+    const uid = currentUser?.uid;
 
     if (!uid) {
       setLastVisitAt(null);
@@ -144,10 +163,10 @@ export default function App() {
       window.removeEventListener("pagehide", markVisit);
       document.removeEventListener("visibilitychange", handleVisibilityChange);
     };
-  }, [currentUser?.id]);
+  }, [currentUser?.uid]);
 
   useEffect(() => {
-    const uid = currentUser?.id;
+    const uid = currentUser?.uid;
     const event = profile.autonomousEvent;
 
     if (!uid || !event) {
@@ -164,10 +183,10 @@ export default function App() {
 
     setDailyEvent(event);
     window.localStorage.setItem(storageKey, today);
-  }, [currentUser?.id, profile.autonomousEvent?.id]);
+  }, [currentUser?.uid, profile.autonomousEvent?.id]);
 
   useEffect(() => {
-    const uid = currentUser?.id;
+    const uid = currentUser?.uid;
 
     if (!db || !uid) {
       return undefined;
@@ -203,7 +222,7 @@ export default function App() {
     return () => {
       active = false;
     };
-  }, [currentUser?.id, memoryLoadAttempt]);
+  }, [currentUser?.uid, memoryLoadAttempt]);
 
   function patchMemory(memoryId, changes) {
     setCurrentMemory((current) =>
@@ -238,7 +257,15 @@ export default function App() {
   }) {
     const trimmedText = text.trim();
 
-    if (!trimmedText || !db || !currentUser?.id) {
+    if (!trimmedText || !db || !currentUser?.uid) {
+      // 诊断日志：点了"就这样交给她"却没跳转时，这里会暴露到底卡在哪一项
+      console.warn("[her:debug] beginResonance 被拦截:", {
+        hasText: Boolean(trimmedText),
+        hasDb: Boolean(db),
+        uid: currentUser?.uid ?? "(空)",
+        id: currentUser?.id ?? "(空)",
+        userKeys: currentUser ? Object.keys(currentUser) : null,
+      });
       return;
     }
 
@@ -268,7 +295,7 @@ export default function App() {
       patchMemory(memory.id, { imageGenerationStatus: "disabled" });
       if (persistenceStatus === "saved") {
         try {
-          await updateUserMemory(db, currentUser.id, updatedMemory);
+          await updateUserMemory(db, currentUser.uid, updatedMemory);
         } catch {
           // The heart-voice itself is already saved; this preference remains local.
         }
@@ -277,7 +304,7 @@ export default function App() {
     }
 
     try {
-      await saveUserMemory(db, currentUser.id, memory);
+      await saveUserMemory(db, currentUser.uid, memory);
       persistenceStatus = "saved";
       patchMemory(memory.id, { persistenceStatus });
     } catch {
@@ -286,12 +313,19 @@ export default function App() {
     }
 
     try {
-      const result = await requestEmotionImage(memory);
+      const result = await requestMemoryImage({
+        memoryId: memory.id,
+        visualPrompt: memory.imagePrompt,
+        emotionKey: memory.emotionKey,
+        styleReference: memory.referenceImage,
+      });
 
-      if (result?.generatedImage) {
+      const imageUrl = result?.result?.imageUrl;
+
+      if (imageUrl) {
         const updatedMemory = normalizeMemory({
           ...memory,
-          generatedImage: result.generatedImage,
+          generatedImage: imageUrl,
           imageGenerationStatus: "ready",
           persistenceStatus,
         });
@@ -305,15 +339,16 @@ export default function App() {
 
         if (persistenceStatus === "saved") {
           try {
-            await updateUserMemory(db, currentUser.id, updatedMemory);
+            await updateUserMemory(db, currentUser.uid, updatedMemory);
           } catch {
             // The base memory is saved; generated image can fall back locally.
           }
         }
-      } else if (result?.disabled) {
+      } else {
+        console.warn("[her:image] imageUrl 为空，响应结构可能不匹配", result);
         const updatedMemory = normalizeMemory({
           ...memory,
-          imageGenerationStatus: "legacy",
+          imageGenerationStatus: "fallback",
           persistenceStatus,
         });
 
@@ -324,10 +359,27 @@ export default function App() {
           ),
         );
       }
-    } catch {
+    } catch (error) {
+      console.error("[her:image] 图片生成失败 RAW:", {
+        code: error?.code,
+        status: error?.status,
+        message: error?.message,
+        requestId: error?.requestId,
+        retryable: error?.retryable,
+        details: error?.details,
+        detailsJSON: JSON.stringify(error?.details ?? null),
+        memoryIdAtCall: memory.id,
+        uidAtCall: currentUser?.uid,
+      });
       const updatedMemory = normalizeMemory({
         ...memory,
         imageGenerationStatus: "fallback",
+        imageGenerationError: {
+          code: error?.code || "UNKNOWN",
+          status: error?.status || 0,
+          message: error?.message || "",
+          details: error?.details || null,
+        },
         persistenceStatus,
       });
 
@@ -338,7 +390,7 @@ export default function App() {
 
       if (persistenceStatus === "saved") {
         try {
-          await updateUserMemory(db, currentUser.id, updatedMemory);
+          await updateUserMemory(db, currentUser.uid, updatedMemory);
         } catch {
           // The base memory is saved; generated image can fall back locally.
         }
@@ -347,14 +399,14 @@ export default function App() {
   }
 
   async function retrySaveCurrentMemory() {
-    if (!currentMemory || !db || !currentUser?.id) {
+    if (!currentMemory || !db || !currentUser?.uid) {
       return;
     }
 
     patchMemory(currentMemory.id, { persistenceStatus: "pending" });
 
     try {
-      await saveUserMemory(db, currentUser.id, currentMemory);
+      await saveUserMemory(db, currentUser.uid, currentMemory);
       patchMemory(currentMemory.id, { persistenceStatus: "saved" });
     } catch {
       patchMemory(currentMemory.id, { persistenceStatus: "failed" });
@@ -384,9 +436,9 @@ export default function App() {
       currentMemories.filter((memory) => memory.id !== memoryId),
     );
 
-    if (db && currentUser?.id) {
+    if (db && currentUser?.uid) {
       try {
-        await deleteUserMemory(db, currentUser.id, memoryId);
+        await deleteUserMemory(db, currentUser.uid, memoryId);
       } catch {
         if (removedMemory) {
           setMemories((currentMemories) =>
@@ -404,7 +456,7 @@ export default function App() {
   async function toggleImportantMemory(memoryId) {
     const existingMemory = memories.find((memory) => memory.id === memoryId);
 
-    if (!existingMemory || !db || !currentUser?.id) {
+    if (!existingMemory || !db || !currentUser?.uid) {
       return;
     }
 
@@ -415,7 +467,7 @@ export default function App() {
     patchMemory(memoryId, { isImportant: updatedMemory.isImportant });
 
     try {
-      await updateUserMemory(db, currentUser.id, updatedMemory);
+      await updateUserMemory(db, currentUser.uid, updatedMemory);
     } catch {
       patchMemory(memoryId, { isImportant: existingMemory.isImportant });
       setMemoryLoadError("这枚印记暂时没能保存，原来的状态已经恢复。");
@@ -427,7 +479,7 @@ export default function App() {
     const previousMemories = memories;
     setMemories((current) => current.filter((memory) => !memoryIds.includes(memory.id)));
     try {
-      await deleteUserMemories(db, currentUser.id, memoryIds);
+      await deleteUserMemories(db, currentUser.uid, memoryIds);
     } catch {
       setMemories(previousMemories);
       setMemoryLoadError("选中的记忆暂时没能删除，原有内容已经恢复。");
@@ -436,7 +488,7 @@ export default function App() {
 
   function changeImageGeneration(enabled) {
     setImageGenerationEnabled(enabled);
-    window.localStorage.setItem(`her:image-generation:${currentUser.id}`, enabled ? "on" : "off");
+    window.localStorage.setItem(`her:image-generation:${currentUser.uid}`, enabled ? "on" : "off");
   }
 
   async function removeAllMemories() {
@@ -451,9 +503,9 @@ export default function App() {
     const previousMemories = memories;
     setMemories([]);
 
-    if (db && currentUser?.id) {
+    if (db && currentUser?.uid) {
       try {
-        await clearUserMemories(db, currentUser.id);
+        await clearUserMemories(db, currentUser.uid);
       } catch {
         setMemories(previousMemories);
         setMemoryLoadError("记忆暂时没能清空，原有内容已经恢复。");

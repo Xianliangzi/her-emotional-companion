@@ -21,7 +21,10 @@ const { handleRespond } = require("./lib/routes/respond");
 const { handleMemoryImages } = require("./lib/routes/memoryImages");
 const { handleReviews } = require("./lib/routes/reviews");
 
-const app = tcb.init({ env: tcb.DYNAMIC_CURRENT_ENV });
+// 注意：DYNAMIC_CURRENT_ENV 是 wx-server-sdk 的常量，@cloudbase/node-sdk 里不存在，
+// 传 undefined 会导致 init 回退到账号默认环境（连到别的环境的数据库）。
+// node-sdk 正确写法是 SYMBOL_CURRENT_ENV（v3+ 也支持不传 env 自动取当前环境）。
+const app = tcb.init({ env: tcb.SYMBOL_CURRENT_ENV });
 const db = app.database();
 const storage = app;
 
@@ -46,7 +49,7 @@ const ROUTES = {
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": process.env.CORS_ALLOW_ORIGIN || "*",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
-  "Access-Control-Allow-Headers": "Content-Type, X-Request-Id",
+  "Access-Control-Allow-Headers": "Content-Type, X-Request-Id, Authorization",
   "Access-Control-Max-Age": "600",
 };
 
@@ -83,6 +86,21 @@ exports.main = async function main(event) {
   }
 
   const uid = extractUid(event);
+
+  // 方案1验证日志：确认云接入是否注入 userInfo，以及最终提取到的 uid
+  console.log(
+    "[auth-diag]",
+    JSON.stringify({
+      hasUserInfo: !!event?.userInfo,
+      userInfo: event?.userInfo ?? null,
+      requestContextUserId: event?.requestContext?.userId ?? null,
+      hasAuthHeader: Boolean(
+        event?.headers?.["authorization"] || event?.headers?.["Authorization"],
+      ),
+      extractedUid: uid ?? null,
+    }),
+  );
+
   if (!uid) {
     return jsonResponse(httpStatusOf(unauthorized()), toErrorBody(unauthorized(), requestId));
   }
@@ -117,7 +135,13 @@ exports.main = async function main(event) {
     // ---- 业务处理 ----
     const result = await route.handle({ body, store, uid, storage });
 
-    const response = { ok: true, requestId, result: result.result, usage: result.usage || null };
+    const response = {
+      ok: true,
+      requestId,
+      result: result.result,
+      usage: result.usage || null,
+      ...(result.meta ? { meta: result.meta } : {}),
+    };
 
     await store.logRequest({
       requestId,
@@ -137,7 +161,12 @@ exports.main = async function main(event) {
         ? error
         : (() => {
             console.error("[companion-api] unhandled:", error);
-            return require("./lib/errors").internalError();
+            const err = require("./lib/errors").internalError();
+            err.details = {
+              unhandledMessage: error?.message || String(error),
+              unhandledStack: String(error?.stack || "").slice(0, 400),
+            };
+            return err;
           })();
 
     await store
